@@ -116,6 +116,84 @@
       border-color: var(--primary-hover);
     }
 
+    /* ฟอร์มเพิ่มรายการยืม */
+    .form-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 14px 16px;
+      margin-bottom: 16px;
+    }
+
+    .borrow-form {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 12px;
+      align-items: start;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .field label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .field input {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.875rem;
+      font-family: inherit;
+      color: var(--text);
+      background: var(--surface);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .field input:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    .field input.is-invalid {
+      border-color: #dc2626;
+    }
+
+    .field-error {
+      min-height: 18px;
+      font-size: 0.78rem;
+      color: #dc2626;
+      font-weight: 500;
+    }
+
+    .form-submit {
+      padding-top: 22px;
+    }
+
+    @media (max-width: 768px) {
+      .borrow-form {
+        grid-template-columns: 1fr;
+      }
+
+      .form-submit {
+        padding-top: 0;
+      }
+
+      .form-submit .btn {
+        width: 100%;
+        justify-content: center;
+      }
+    }
+
     /* แผงแสดง Error บนหน้าจอ */
     .error-panel {
       display: none;
@@ -345,6 +423,27 @@
       </div>
     </header>
 
+    <!-- ส่วนที่เพิ่ม: ฟอร์มกรอกของที่ยืม ผู้ยืม และปุ่มบันทึก -->
+    <section class="form-card" aria-label="เพิ่มรายการการยืม">
+      <form id="borrowForm" class="borrow-form" novalidate>
+        <div class="field">
+          <label for="itemInput">ของที่ยืม (item)</label>
+          <input id="itemInput" name="item" type="text" placeholder="เช่น โน้ตบุ๊ก, โปรเจกเตอร์" autocomplete="off" />
+          <div id="itemError" class="field-error" role="alert"></div>
+        </div>
+
+        <div class="field">
+          <label for="borrowerInput">ผู้ยืม (borrower)</label>
+          <input id="borrowerInput" name="borrower" type="text" placeholder="เช่น สมชาย ใจดี" autocomplete="off" />
+          <div id="borrowerError" class="field-error" role="alert"></div>
+        </div>
+
+        <div class="form-submit">
+          <button id="submitBtn" type="submit" class="btn btn-primary">บันทึก</button>
+        </div>
+      </form>
+    </section>
+
     <section id="errorPanel" class="error-panel" role="alert" aria-live="assertive">
       <div class="error-header">
         <span id="errorTitle">เกิดข้อผิดพลาดในการดึงข้อมูล</span>
@@ -387,6 +486,14 @@
     const errorDetail = document.getElementById("errorDetail");
     const closeErrorBtn = document.getElementById("closeErrorBtn");
 
+    // ส่วนที่เพิ่ม: อ้างอิงองค์ประกอบของฟอร์มและข้อความแจ้งเตือนใต้ช่อง
+    const borrowForm = document.getElementById("borrowForm");
+    const itemInput = document.getElementById("itemInput");
+    const borrowerInput = document.getElementById("borrowerInput");
+    const itemError = document.getElementById("itemError");
+    const borrowerError = document.getElementById("borrowerError");
+    const submitBtn = document.getElementById("submitBtn");
+
     function showError(title, message, detail = "") {
       errorTitle.textContent = title;
       errorMessage.textContent = message;
@@ -424,7 +531,7 @@
 
     function getStatusBadgeClass(status) {
       const normalized = String(status || "").trim().toLowerCase();
-      if (["borrowed", "pending", "active", "in_progress", "ยืม", "กำลังยืม"].includes(normalized)) {
+      if (["borrowed", "pending", "active", "in_progress", "ยืม", "กำลังยืม", "ยืมอยู่"].includes(normalized)) {
         return "badge badge--borrowed";
       }
       if (["returned", "completed", "done", "คืนแล้ว", "ส่งคืนแล้ว"].includes(normalized)) {
@@ -562,6 +669,126 @@
       }
     }
 
+    // ส่วนที่เพิ่ม: ตรวจสอบช่องกรอกและส่ง POST เพิ่มแถวใหม่ในตาราง borrow
+    function clearFieldErrors() {
+      itemError.textContent = "";
+      borrowerError.textContent = "";
+      itemInput.classList.remove("is-invalid");
+      borrowerInput.classList.remove("is-invalid");
+    }
+
+    function validateBorrowForm() {
+      clearFieldErrors();
+      let isValid = true;
+
+      if (!itemInput.value.trim()) {
+        itemError.textContent = "กรุณากรอกของที่ยืม";
+        itemInput.classList.add("is-invalid");
+        isValid = false;
+      }
+
+      if (!borrowerInput.value.trim()) {
+        borrowerError.textContent = "กรุณากรอกชื่อผู้ยืม";
+        borrowerInput.classList.add("is-invalid");
+        isValid = false;
+      }
+
+      return isValid;
+    }
+
+    async function handleBorrowSubmit(event) {
+      event.preventDefault();
+      hideError();
+
+      if (!validateBorrowForm()) {
+        return;
+      }
+
+      submitBtn.disabled = true;
+      const originalBtnText = submitBtn.textContent;
+      submitBtn.textContent = "กำลังบันทึก...";
+
+      const baseUrl = SUPABASE_REST_URL.endsWith("/")
+        ? SUPABASE_REST_URL
+        : `${SUPABASE_REST_URL}/`;
+      const endpoint = `${baseUrl}borrow`;
+
+      const payload = {
+        item: itemInput.value.trim(),
+        borrower: borrowerInput.value.trim(),
+        status: "ยืมอยู่"
+      };
+
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            apikey: SUPABASE_PUBLISHABLE_KEY,
+            Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+            "Content-Type": "application/json",
+            Prefer: "return=representation"
+          },
+          body: JSON.stringify(payload)
+        });
+
+        const rawText = await response.text();
+        let parsedBody = null;
+        if (rawText) {
+          try {
+            parsedBody = JSON.parse(rawText);
+          } catch (_) {
+            parsedBody = null;
+          }
+        }
+
+        if (!response.ok) {
+          const apiMsg =
+            (parsedBody && (parsedBody.message || parsedBody.error_description || parsedBody.hint)) ||
+            `HTTP ${response.status} ${response.statusText}`;
+          const detailLines = [
+            `Status: ${response.status} ${response.statusText}`,
+            parsedBody ? JSON.stringify(parsedBody, null, 2) : rawText
+          ].filter(Boolean).join("\n");
+
+          showError(
+            `ไม่สามารถบันทึกรายการได้ (${response.status})`,
+            apiMsg,
+            detailLines
+          );
+          return;
+        }
+
+        borrowForm.reset();
+        clearFieldErrors();
+        await loadBorrowData();
+      } catch (err) {
+        const errMessage = err instanceof Error ? err.message : String(err);
+        showError(
+          "เกิดข้อผิดพลาดในการบันทึกข้อมูล",
+          "ไม่สามารถส่งข้อมูลไปยังเซิร์ฟเวอร์ Supabase ได้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ตหรือการตั้งค่า CORS/RLS",
+          errMessage
+        );
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalBtnText;
+      }
+    }
+
+    itemInput.addEventListener("input", () => {
+      if (itemInput.value.trim()) {
+        itemError.textContent = "";
+        itemInput.classList.remove("is-invalid");
+      }
+    });
+
+    borrowerInput.addEventListener("input", () => {
+      if (borrowerInput.value.trim()) {
+        borrowerError.textContent = "";
+        borrowerInput.classList.remove("is-invalid");
+      }
+    });
+
+    borrowForm.addEventListener("submit", handleBorrowSubmit);
     refreshBtn.addEventListener("click", loadBorrowData);
     closeErrorBtn.addEventListener("click", hideError);
     document.addEventListener("DOMContentLoaded", loadBorrowData);
